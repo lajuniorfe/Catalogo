@@ -5,9 +5,14 @@ namespace Catalogo.AppService.Jogos.Services
 {
     public interface IJogoAppService
     {
-        void CadastrarJogo(JogoRequest request);
-        IList<JogoResponse>ListarJogos();
+        JogoResponse BuscarJogo(Guid id);
 
-        JogoResponse BuscarJogo(Guid id);   
+        Task CadastrarJogo(JogoRequest request);
+
+        Task<IList<JogoResponse>> ListarJogos();
+
+        Task<IList<JogoResponse>> PesquisarJogos(string termo);
+
+        Task EditarJogo(Guid id, JogoRequest request);
     }
 }

@@ -2,6 +2,7 @@ using Catalogo.Api;
 using Catalogo.Api.Dominio.Base;
 using Catalogo.API.Consumers;
 using Catalogo.Infra.Logger;
+using Elastic.Clients.Elasticsearch;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
@@ -15,6 +16,17 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
+
+// Redis - Cache distribuído
+var redisConnection = builder.Configuration.GetConnectionString("Redis")
+                     ?? builder.Configuration["Redis:ConnectionString"]
+                     ?? "localhost:6379";
+
+builder.Services.AddStackExchangeRedisCache(options =>
+{
+    options.Configuration = redisConnection;
+    options.InstanceName = "FCG_";
+});
 
 
 #region DI
@@ -36,6 +48,21 @@ var mongoClient = new MongoClient(mongoConnectionString);
 var mongoDatabase = mongoClient.GetDatabase(mongoDatabaseName);
 
 builder.Services.AddSingleton<IMongoDatabase>(mongoDatabase);
+
+#endregion
+
+
+#region Elasticsearch
+
+var elasticsearchUrl = builder.Configuration["Elasticsearch:Url"]
+                       ?? "http://localhost:9200";
+
+var settings = new ElasticsearchClientSettings(new Uri(elasticsearchUrl))
+    .DefaultIndex("jogos");
+
+var elasticsearchClient = new ElasticsearchClient(settings);
+
+builder.Services.AddSingleton(elasticsearchClient);
 
 #endregion
 

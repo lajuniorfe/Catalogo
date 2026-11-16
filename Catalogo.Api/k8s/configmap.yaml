@@ -1,10 +1,9 @@
 apiVersion: v1
 kind: ConfigMap
-
 metadata:
-  name: catalog-config
-
+  name: catalog-api-config
 data:
-  ASPNETCORE_ENVIRONMENT: Development
-
- 
+  ASPNETCORE_ENVIRONMENT: "Production"
+  MongoDb__DatabaseName: "CatalogDb"
+  Redis__InstanceName: "catalogo:"
+  Redis__DefaultTtlSeconds: "60"

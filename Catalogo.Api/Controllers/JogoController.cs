@@ -1,65 +1,84 @@
 ﻿using Catalogo.AppService.Jogos.DTOs.Requests;
 using Catalogo.AppService.Jogos.Services;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Distributed;
 
 namespace Catalogo.Api.Controllers
 {
-
     [ApiController]
-    [Route("api/[Controller]")]
+    [Route("api/[controller]")]
     public class JogoController : ControllerBase
     {
         private readonly IJogoAppService _jogoAppService;
+        private readonly IDistributedCache _cache;
 
-        public JogoController(IJogoAppService jogoAppService)
+        private const string CacheKey = "jogos:listagem";
+
+        public JogoController(
+            IJogoAppService jogoAppService,
+            IDistributedCache cache)
         {
             _jogoAppService = jogoAppService;
+            _cache = cache;
         }
 
-        /// <summary>
-        /// Cadastra Jogo.
-        /// </summary>
-        /// <remarks>
-        /// O usuário deve estar autenticado com a policy "Admin".
-        /// </remarks>
-        /// <param name="request">Dados contendo informações do Jogo.</param>
-        /// <returns>Retorna sucesso caso o jogo seja cadastrado.</returns>
-        /// <response code="200">Jogo cadastrado com sucesso.</response>
-        /// <response code="400">Requisição inválida</response>
-        /// <response code="401">Usuário não autorizado</response>
         [HttpPost]
-        //[Authorize(Policy = "Admin")]
-        public IActionResult CadastrarJogo([FromBody] JogoRequest request)
+        public async Task<IActionResult> CadastrarJogo(
+            [FromBody] JogoRequest request)
         {
-            _jogoAppService.CadastrarJogo(request);
+            await _jogoAppService.CadastrarJogo(request);
+
+            await _cache.RemoveAsync(CacheKey);
+
             return Created();
         }
 
-        /// <summary>
-        /// Retorna Jogo.
-        /// </summary>
-        /// <param name="request">Dados contendo informações do Jogo.</param>
-        /// <returns>Retorna sucesso caso o jogo exista.</returns>
-        /// <response code="200">Jogo retornado com sucesso.</response>
-        /// <response code="400">Requisição inválida</response>
         [HttpGet("id")]
         public IActionResult RetornarJogo(Guid id)
         {
             return Ok(_jogoAppService.BuscarJogo(id));
         }
 
-        /// <summary>
-        /// Retorna lista de Jogos.
-        /// </summary>
-        /// <returns>Retorna sucesso caso a lista de jogos exista.</returns>
-        /// <response code="200">Lista de jogos retornada com sucesso.</response>
-        /// <response code="400">Requisição inválida</response>
         [HttpGet]
-        public IActionResult RetornarJogos()
+        public async Task<IActionResult> RetornarJogos()
         {
-            return Ok(_jogoAppService.ListarJogos());
+            var jogosCache = await _cache.GetStringAsync(CacheKey);
+
+            if (jogosCache != null)
+                return Content(jogosCache, "application/json");
+
+            var jogos = await _jogoAppService.ListarJogos();
+
+            var json = System.Text.Json.JsonSerializer.Serialize(jogos);
+
+            await _cache.SetStringAsync(
+                CacheKey,
+                json,
+                new DistributedCacheEntryOptions
+                {
+                    AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5)
+                });
+
+            return Ok(jogos);
         }
 
+        [HttpGet("search")]
+        public async Task<IActionResult> PesquisarJogos(
+            [FromQuery] string termo)
+        {
+            var resultado = await _jogoAppService.PesquisarJogos(termo);
+
+            return Ok(resultado);
+        }
+
+        [HttpPut("{id:guid}")]
+        public async Task<IActionResult> EditarJogo(Guid id, [FromBody] JogoRequest request)
+        {
+            await _jogoAppService.EditarJogo(id, request);
+
+            await _cache.RemoveAsync(CacheKey);
+
+            return NoContent();
+        }
     }
 }
